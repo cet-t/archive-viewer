@@ -458,20 +458,19 @@ export function buildSandboxedHtml(
 	}
 
 	// Anchor links
-	let hasInternalHtmlNav = false;
 	for (const anchor of doc.querySelectorAll("a[href]")) {
 		const href = anchor.getAttribute("href");
 		if (!href) continue;
+		const trimmedHref = href.trim();
 		const found = lookupEntry(archive.entryMap, lowerMap, htmlEntry.path, href);
 		if (!found) {
-			if (/^https?:\/\//i.test(href.trim()) && !anchor.getAttribute("target")) {
+			if (/^https?:\/\//i.test(trimmedHref)) {
 				anchor.setAttribute("target", "_blank");
 				anchor.setAttribute("rel", "noopener noreferrer");
 			}
 			continue;
 		}
 		if (found.entry.kind === "html") {
-			hasInternalHtmlNav = true;
 			anchor.setAttribute("href", `#archive-nav:${encodeURIComponent(found.entry.path)}`);
 			anchor.setAttribute("data-archive-nav", found.entry.path);
 		} else {
@@ -523,10 +522,12 @@ export function buildSandboxedHtml(
 		}
 	}
 
-	if (referencedPaths.size > 0 || hasInternalHtmlNav) {
-		const bootstrap = doc.createElement("script");
-		const safeFrameId = JSON.stringify(frameId);
-		bootstrap.textContent = `
+	// Always inject navigation guard & asset hydrator so in-page hash links (e.g. reply jumps)
+	// never trigger about:srcdoc fallback-base-URL navigation back to the host page.
+	const bootstrap = doc.createElement("script");
+	const safeFrameId = JSON.stringify(frameId);
+	const needsAssetHydration = referencedPaths.size > 0;
+	bootstrap.textContent = `
 (function() {
 	var FRAME_ID = ${safeFrameId};
 	var hydrated = false;
@@ -625,37 +626,70 @@ export function buildSandboxedHtml(
 		}
 	}
 
-	window.addEventListener("message", function(ev) {
-		if (ev.data && ev.data.type === "archive-viewer:assets") {
-			hydrate(ev.data);
-		}
-	});
+	if (${needsAssetHydration ? "true" : "false"}) {
+		window.addEventListener("message", function(ev) {
+			if (ev.data && ev.data.type === "archive-viewer:assets") {
+				hydrate(ev.data);
+			}
+		});
 
-	window.addEventListener("unload", function() {
-		for (var i = 0; i < createdUrls.length; i++) {
-			URL.revokeObjectURL(createdUrls[i]);
-		}
-	});
+		window.addEventListener("unload", function() {
+			for (var i = 0; i < createdUrls.length; i++) {
+				URL.revokeObjectURL(createdUrls[i]);
+			}
+		});
+	}
 
-	if (${hasInternalHtmlNav ? "true" : "false"}) {
-		document.addEventListener("click", function(e) {
-			var el = e.target && e.target.closest ? e.target.closest("a[data-archive-nav]") : null;
-			if (!el) return;
+	document.addEventListener("click", function(e) {
+		var el = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+		if (!el) return;
+
+		if (el.hasAttribute("data-archive-nav")) {
 			e.preventDefault();
 			var targetPath = el.getAttribute("data-archive-nav");
 			if (targetPath && window.parent) {
 				window.parent.postMessage({ type: "archive-viewer:navigate", path: targetPath }, "*");
 			}
-		});
-	}
+			return;
+		}
 
-	if (window.parent) {
+		var rawHref = (el.getAttribute("href") || "").trim();
+		if (rawHref.charAt(0) === "#") {
+			e.preventDefault();
+			var id = rawHref.slice(1);
+			if (!id) {
+				window.scrollTo({ top: 0, behavior: "smooth" });
+				return;
+			}
+			var targetEl = document.getElementById(id);
+			if (!targetEl) {
+				try { targetEl = document.getElementById(decodeURIComponent(id)); } catch (err) {}
+			}
+			if (!targetEl && typeof CSS !== "undefined" && CSS.escape) {
+				try { targetEl = document.querySelector('[name="' + CSS.escape(id) + '"]'); } catch (err) {}
+			}
+			if (targetEl && targetEl.scrollIntoView) {
+				targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+			}
+			return;
+		}
+
+		// Prevent unresolved relative/empty links from navigating the srcdoc iframe to the host app
+		if (
+			!el.hasAttribute("download") &&
+			el.getAttribute("target") !== "_blank" &&
+			!/^(mailto:|tel:|javascript:)/i.test(rawHref)
+		) {
+			e.preventDefault();
+		}
+	}, true);
+
+	if (${needsAssetHydration ? "true" : "false"} && window.parent) {
 		window.parent.postMessage({ type: "archive-viewer:ready", id: FRAME_ID }, "*");
 	}
 })();
 `;
-		(doc.body ?? doc.documentElement).appendChild(bootstrap);
-	}
+	(doc.body ?? doc.documentElement).appendChild(bootstrap);
 
 	return {
 		html: `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`,
