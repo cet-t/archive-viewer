@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	Archive,
+	Check,
 	Code2,
 	Download,
 	ExternalLink,
 	Eye,
 	FolderOpen,
 	FolderUp,
+	Moon,
 	PanelLeft,
+	Sun,
 	X,
 } from "lucide-react";
+import { useTheme } from "~/lib/theme";
 import {
 	createOpenInNewTabUrl,
 	disposeArchive,
@@ -24,6 +28,7 @@ import { EntryPreview, type HtmlViewMode } from "./EntryPreview";
 import { FileTreeSidebar } from "./FileTreeSidebar";
 
 export function ArchiveViewer() {
+	const { theme, toggleTheme } = useTheme();
 	const [archive, setArchive] = useState<LoadedArchive | null>(null);
 	const [selectedPath, setSelectedPath] = useState<string | null>(null);
 	const [htmlViewMode, setHtmlViewMode] = useState<HtmlViewMode>("render");
@@ -57,7 +62,7 @@ export function ArchiveViewer() {
 			setSelectedPath(loaded.defaultEntryPath);
 			setHtmlViewMode("render");
 
-			// If an HTML entry exists, give it full width by default; otherwise open sidebar so user sees all files
+			// If an HTML entry exists, give it full width by default; otherwise open drawer so user sees all files
 			const defaultEntry = loaded.defaultEntryPath
 				? loaded.entryMap.get(loaded.defaultEntryPath)
 				: undefined;
@@ -156,7 +161,7 @@ export function ArchiveViewer() {
 		};
 	}, [archive, handleOpenFile]);
 
-	// Keyboard shortcut: Ctrl/Cmd + B to toggle file sidebar
+	// Keyboard shortcut: Ctrl/Cmd + B to toggle file drawer
 	useEffect(() => {
 		if (!archive) return;
 		const onKeyDown = (e: KeyboardEvent) => {
@@ -194,6 +199,8 @@ export function ArchiveViewer() {
 				isLoading={isLoading}
 				progress={progress}
 				error={error}
+				theme={theme}
+				onToggleTheme={toggleTheme}
 			/>
 		);
 	}
@@ -203,7 +210,7 @@ export function ArchiveViewer() {
 		: null;
 
 	return (
-		<div className="h-screen w-screen flex flex-col bg-[#1e1f22] text-[#dbdee1] overflow-hidden relative">
+		<div className="h-screen w-screen flex flex-col bg-md-surface text-md-on-surface overflow-hidden relative">
 			<input
 				ref={fileInputRef}
 				type="file"
@@ -216,89 +223,101 @@ export function ArchiveViewer() {
 				className="hidden"
 			/>
 
-			{/* Top toolbar */}
-			<header className="h-12 shrink-0 bg-[#1e1f22] border-b border-[#3f4147] px-3 flex items-center justify-between gap-2 z-20">
-				{/* Left: sidebar toggle + archive info */}
-				<div className="flex items-center gap-2 min-w-0">
+			{/* M3 Top App Bar (64px) */}
+			<header className="h-16 shrink-0 bg-md-surface-container border-b border-md-outline-variant px-3 sm:px-4 flex items-center justify-between gap-3 z-20">
+				{/* Leading: Drawer toggle + Archive title */}
+				<div className="flex items-center gap-2.5 min-w-0">
 					<button
 						type="button"
 						onClick={() => setSidebarOpen((v) => !v)}
 						title="ファイル一覧の表示/非表示 (Ctrl+B)"
 						aria-pressed={sidebarOpen}
 						className={[
-							"inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors shrink-0",
+							"md-state-layer inline-flex items-center gap-2 h-10 px-3.5 rounded-full text-sm font-medium transition-colors shrink-0 cursor-pointer",
 							sidebarOpen
-								? "bg-[#5865f2] text-white"
-								: "bg-[#2b2d31] hover:bg-[#35373c] text-[#dbdee1] border border-[#3f4147]",
+								? "bg-md-secondary-container text-md-on-secondary-container"
+								: "border border-md-outline-variant bg-md-surface-container-low text-md-on-surface",
 						].join(" ")}
 					>
-						<PanelLeft className="w-3.5 h-3.5" />
-						<span className="hidden sm:inline">ファイル一覧</span>
+						<PanelLeft className="w-4 h-4" />
+						<span className="hidden sm:inline">ファイル</span>
 						<span
 							className={[
-								"px-1.5 py-0.2 rounded text-[10px] tabular-nums",
+								"px-2 py-0.5 rounded-full text-[11px] tabular-nums",
 								sidebarOpen
-									? "bg-white/20 text-white"
-									: "bg-[#1e1f22] text-[#949ba4]",
+									? "bg-md-primary text-md-on-primary"
+									: "bg-md-surface-container-highest text-md-on-surface-variant",
 							].join(" ")}
 						>
 							{archive.entries.length}
 						</span>
 					</button>
 
-					<div className="flex items-center gap-2 min-w-0 pl-1">
-						<Archive className="w-4 h-4 text-[#5865f2] shrink-0 hidden sm:block" />
-						<div className="min-w-0 flex items-baseline gap-2">
+					<div className="flex items-center gap-2.5 min-w-0 pl-0.5">
+						<div className="w-8 h-8 rounded-xl bg-md-primary-container text-md-on-primary-container hidden sm:flex items-center justify-center shrink-0">
+							<Archive className="w-4 h-4" />
+						</div>
+						<div className="min-w-0 flex flex-col">
 							<span
-								className="text-sm font-semibold text-[#f2f3f5] truncate"
+								className="text-sm sm:text-base font-medium text-md-on-surface truncate leading-tight"
 								title={archive.fileName}
 							>
 								{archive.htmlTitle || archive.fileName}
 							</span>
-							{archive.htmlTitle && (
-								<span
-									className="text-xs text-[#949ba4] truncate hidden md:inline"
-									title={archive.fileName}
-								>
-									{archive.fileName}
-								</span>
-							)}
-							<span className="text-[11px] text-[#949ba4] shrink-0 hidden lg:inline tabular-nums">
-								({formatBytes(archive.fileSize)})
+							<span
+								className="text-[11px] text-md-on-surface-variant truncate hidden md:block leading-tight mt-0.5"
+								title={archive.fileName}
+							>
+								{archive.htmlTitle ? `${archive.fileName} · ` : ""}
+								{formatBytes(archive.fileSize)}
 							</span>
 						</div>
 					</div>
 				</div>
 
-				{/* Right: actions */}
+				{/* Trailing actions */}
 				<div className="flex items-center gap-1.5 shrink-0">
-					{/* HTML render/source switch */}
+					{/* M3 Segmented Button for HTML render/source switch */}
 					{selectedEntry?.kind === "html" && (
-						<div className="flex items-center rounded-md bg-[#2b2d31] p-0.5 border border-[#3f4147]">
+						<div
+							role="group"
+							aria-label="HTML表示モード"
+							className="inline-flex items-center h-9 rounded-full border border-md-outline overflow-hidden mr-1"
+						>
 							<button
 								type="button"
 								onClick={() => setHtmlViewMode("render")}
+								aria-pressed={htmlViewMode === "render"}
 								className={[
-									"inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors",
+									"md-state-layer inline-flex items-center gap-1.5 h-full px-3 text-xs font-medium transition-colors border-r border-md-outline cursor-pointer",
 									htmlViewMode === "render"
-										? "bg-[#5865f2] text-white"
-										: "text-[#b5bac1] hover:text-[#f2f3f5]",
+										? "bg-md-secondary-container text-md-on-secondary-container"
+										: "text-md-on-surface",
 								].join(" ")}
 							>
-								<Eye className="w-3.5 h-3.5" />
+								{htmlViewMode === "render" ? (
+									<Check className="w-3.5 h-3.5" />
+								) : (
+									<Eye className="w-3.5 h-3.5" />
+								)}
 								<span className="hidden sm:inline">プレビュー</span>
 							</button>
 							<button
 								type="button"
 								onClick={() => setHtmlViewMode("source")}
+								aria-pressed={htmlViewMode === "source"}
 								className={[
-									"inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors",
+									"md-state-layer inline-flex items-center gap-1.5 h-full px-3 text-xs font-medium transition-colors cursor-pointer",
 									htmlViewMode === "source"
-										? "bg-[#5865f2] text-white"
-										: "text-[#b5bac1] hover:text-[#f2f3f5]",
+										? "bg-md-secondary-container text-md-on-secondary-container"
+										: "text-md-on-surface",
 								].join(" ")}
 							>
-								<Code2 className="w-3.5 h-3.5" />
+								{htmlViewMode === "source" ? (
+									<Check className="w-3.5 h-3.5" />
+								) : (
+									<Code2 className="w-3.5 h-3.5" />
+								)}
 								<span className="hidden sm:inline">ソース</span>
 							</button>
 						</div>
@@ -310,30 +329,54 @@ export function ArchiveViewer() {
 								type="button"
 								onClick={() => handleOpenInNewTab(selectedEntry)}
 								title="新しいタブで開く"
-								className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#2b2d31] hover:bg-[#35373c] border border-[#3f4147] text-xs text-[#dbdee1] transition-colors"
+								aria-label="新しいタブで開く"
+								className="md-state-layer w-10 h-10 rounded-full flex items-center justify-center text-md-on-surface-variant hover:text-md-on-surface transition-colors cursor-pointer"
 							>
-								<ExternalLink className="w-3.5 h-3.5" />
-								<span className="hidden xl:inline">新しいタブ</span>
+								<ExternalLink className="w-[18px] h-[18px]" />
 							</button>
 							<button
 								type="button"
 								onClick={() => handleDownloadEntry(selectedEntry)}
 								title={`${selectedEntry.name} をダウンロード`}
-								className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#2b2d31] hover:bg-[#35373c] border border-[#3f4147] text-xs text-[#dbdee1] transition-colors"
+								aria-label={`${selectedEntry.name} をダウンロード`}
+								className="md-state-layer w-10 h-10 rounded-full flex items-center justify-center text-md-on-surface-variant hover:text-md-on-surface transition-colors cursor-pointer"
 							>
-								<Download className="w-3.5 h-3.5" />
-								<span className="hidden xl:inline">保存</span>
+								<Download className="w-[18px] h-[18px]" />
 							</button>
 						</>
 					)}
 
+					{/* M3 Theme Toggle Icon Button */}
+					<button
+						type="button"
+						onClick={toggleTheme}
+						title={
+							theme === "dark"
+								? "ライトテーマに切り替え"
+								: "ダークテーマに切り替え"
+						}
+						aria-label={
+							theme === "dark"
+								? "ライトテーマに切り替え"
+								: "ダークテーマに切り替え"
+						}
+						className="md-state-layer w-10 h-10 rounded-full flex items-center justify-center text-md-on-surface-variant hover:text-md-on-surface transition-colors cursor-pointer"
+					>
+						{theme === "dark" ? (
+							<Sun className="w-[18px] h-[18px]" />
+						) : (
+							<Moon className="w-[18px] h-[18px]" />
+						)}
+					</button>
+
+					{/* M3 Filled Button */}
 					<button
 						type="button"
 						onClick={() => fileInputRef.current?.click()}
 						title="別のZIPファイルを開く"
-						className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#5865f2] hover:bg-[#4752c4] text-xs font-medium text-white transition-colors"
+						className="md-state-layer inline-flex items-center gap-2 h-10 px-4 rounded-full bg-md-primary text-md-on-primary text-sm font-medium transition-colors cursor-pointer ml-1"
 					>
-						<FolderOpen className="w-3.5 h-3.5" />
+						<FolderOpen className="w-4 h-4" />
 						<span className="hidden sm:inline">別のZIPを開く</span>
 					</button>
 
@@ -342,30 +385,30 @@ export function ArchiveViewer() {
 						onClick={handleCloseArchive}
 						title="アーカイブを閉じる"
 						aria-label="アーカイブを閉じる"
-						className="p-1.5 rounded-md hover:bg-[#35373c] text-[#949ba4] hover:text-[#f2f3f5] transition-colors"
+						className="md-state-layer w-10 h-10 rounded-full flex items-center justify-center text-md-on-surface-variant hover:text-md-on-surface transition-colors cursor-pointer"
 					>
-						<X className="w-4 h-4" />
+						<X className="w-5 h-5" />
 					</button>
 				</div>
 			</header>
 
-			{/* Inline error banner when switching archive failed */}
+			{/* M3 Error Banner */}
 			{error && (
-				<div className="bg-red-500/15 border-b border-red-500/30 px-4 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
+				<div className="bg-md-error-container text-md-on-error-container px-4 py-2.5 text-xs flex items-center justify-between gap-2">
 					<span>{error}</span>
 					<button
 						type="button"
 						onClick={() => setError(null)}
-						className="text-red-300 hover:text-white"
+						className="md-state-layer w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
 					>
-						<X className="w-3.5 h-3.5" />
+						<X className="w-4 h-4" />
 					</button>
 				</div>
 			)}
 
 			{/* Main workspace */}
 			<div className="flex-1 flex min-h-0 relative">
-				{/* Desktop sidebar */}
+				{/* Desktop Navigation Drawer */}
 				{sidebarOpen && (
 					<>
 						<div className="hidden md:flex h-full">
@@ -379,8 +422,8 @@ export function ArchiveViewer() {
 								}}
 							/>
 						</div>
-						{/* Mobile drawer */}
-						<div className="md:hidden fixed inset-0 top-12 z-30 flex">
+						{/* Mobile Modal Navigation Drawer */}
+						<div className="md:hidden fixed inset-0 top-16 z-30 flex">
 							<FileTreeSidebar
 								tree={archive.tree}
 								entries={archive.entries}
@@ -393,7 +436,7 @@ export function ArchiveViewer() {
 							/>
 							<div
 								onClick={() => setSidebarOpen(false)}
-								className="flex-1 bg-black/60"
+								className="flex-1 bg-black/50"
 							/>
 						</div>
 					</>
@@ -408,15 +451,17 @@ export function ArchiveViewer() {
 				/>
 			</div>
 
-			{/* Global drop overlay */}
+			{/* Global M3 drop overlay */}
 			{isGlobalDragOver && (
-				<div className="fixed inset-0 z-50 bg-[#1e1f22]/85 backdrop-blur-xs flex items-center justify-center p-6 pointer-events-none">
-					<div className="rounded-2xl border-2 border-dashed border-[#5865f2] bg-[#2b2d31]/95 px-12 py-10 flex flex-col items-center text-center shadow-2xl">
-						<FolderUp className="w-12 h-12 text-[#5865f2] mb-3" />
-						<p className="text-lg font-bold text-[#f2f3f5]">
+				<div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-6 pointer-events-none">
+					<div className="rounded-[28px] border-2 border-dashed border-md-primary bg-md-surface-container-high px-12 py-10 flex flex-col items-center text-center md-elevation-2">
+						<div className="w-14 h-14 rounded-2xl bg-md-primary-container text-md-on-primary-container flex items-center justify-center mb-4">
+							<FolderUp className="w-7 h-7" />
+						</div>
+						<p className="text-lg font-medium text-md-on-surface">
 							ドロップして新しいZIPを開く
 						</p>
-						<p className="text-xs text-[#949ba4] mt-1">
+						<p className="text-xs text-md-on-surface-variant mt-1">
 							現在開いているアーカイブと切り替わります
 						</p>
 					</div>
